@@ -1,15 +1,15 @@
 extends Control
 const Fleet=preload("res://fleet.gd")
 const Rules=preload("res://rules.gd")
-const INK=Color("081b31")
-const GLASS=Color("092441eb")
-const EDGE=Color("5c899b")
-const PAPER=Color("fff5d6")
-const MUTE=Color("b3d6dc")
-const GOLD=Color("ffd06e")
-const ORANGE=Color("e58e3b")
-const CYAN=Color("65f2ff")
-const RED=Color("ff7560")
+const INK=Color("101d28")
+const GLASS=Color("172b36eb")
+const EDGE=Color("708b91")
+const PAPER=Color("f2e9d4")
+const MUTE=Color("bed0cf")
+const GOLD=Color("dbb775")
+const ORANGE=Color("a7784d")
+const CYAN=Color("93dce1")
+const RED=Color("e98a76")
 const PALETTE=[CYAN,RED,GOLD]
 const MARKS=["星","鲸","潮","鹰","鲨","帆"]
 const NAMES=["巡卫","飞鱼","潮炮"]
@@ -109,38 +109,78 @@ func sight(p,col):
 		line(p+a*12+b*6,p+a*12-b*6,col,2.)
 		line(p+a*12+b*6,p+a*8+b*6,col,2.)
 
+func paths(p,points,c,w=1.7,k=1.):
+	for i in range(points.size()-1):
+		line(p+points[i]*k,p+points[i+1]*k,c,w)
+
+func insignia(p,i,k=1.):
+	var a=[Vector2(-12,-9),Vector2(12,-9),Vector2(12,4),Vector2(0,13),Vector2(-12,4),Vector2(-12,-9)]
+	paths(p,a,GOLD,1.3,k)
+	var wash=Color(PAPER,.93)
+	match i:
+		0:
+			line(p-Vector2(7,0)*k,p+Vector2(7,0)*k,wash,1.7)
+			line(p-Vector2(0,6)*k,p+Vector2(0,7)*k,wash,1.7)
+		1,4:
+			var d=-1. if i==4 else 1.
+			paths(p,[Vector2(-7,3*d),Vector2(2,-5*d),Vector2(7,3*d)],wash,1.7,k)
+		2:
+			paths(p,[Vector2(-8,1),Vector2(-4,-3),Vector2(0,1),Vector2(4,-3),Vector2(8,1)],wash,1.7,k)
+		3:
+			paths(p,[Vector2(-8,-4),Vector2(0,1),Vector2(8,-4),Vector2(0,7),Vector2(-8,-4)],wash,1.4,k)
+		5:
+			paths(p,[Vector2(-4,5),Vector2(-4,-6),Vector2(6,5),Vector2(-4,5)],wash,1.7,k)
+
+func pennant(p):
+	paths(p,[Vector2(-8,10),Vector2(-8,-11),Vector2(8,-8),Vector2(3,-3),Vector2(8,2),Vector2(-8,1)],GOLD,2.)
+
 func icon(id,p,c):
 	match id:
 		"home":
-			sight(p,c)
-			draw_circle(p,3.,c)
-			draw_arc(p,7.,0,TAU,23,Color(c,.71),1.25,true)
+			paths(p,[Vector2(-11,-8),Vector2(-3,-11),Vector2(4,-8),Vector2(11,-11),Vector2(11,7),Vector2(4,10),Vector2(-3,7),Vector2(-11,10),Vector2(-11,-8)],c)
+			line(p+Vector2(-3,-11),p+Vector2(-3,7),c)
+			line(p+Vector2(4,-8),p+Vector2(4,10),c)
 		"cancel":
-			line(p-Vector2(8,8),p+Vector2(8,8),c,2.9)
-			line(p-Vector2(-8,8),p+Vector2(-8,8),c,2.9)
+			line(p-Vector2(8,8),p+Vector2(8,8),c,2.)
+			line(p-Vector2(-8,8),p+Vector2(-8,8),c,2.)
 		"all":
 			for i in 3:
-				var q=p+Vector2((i-1)*9,2 if i!=1 else -4)
-				poly([q+Vector2(0,-8),q+Vector2(4,5),q+Vector2(0,2),q+Vector2(-4,5)],c)
-		"box": sight(p,c)
+				vessel_mark(p+Vector2((i-1)*9,3 if i!=1 else -4),0,c,.30)
+		"box":
+			sight(p,c)
+			draw_circle(p,2.,GOLD)
 		"pause":
-			line(p+Vector2(-4,-8),p+Vector2(-4,8),c,3.)
-			line(p+Vector2(4,-8),p+Vector2(4,8),c,3.)
+			line(p+Vector2(-4,-8),p+Vector2(-4,8),c,2.8)
+			line(p+Vector2(4,-8),p+Vector2(4,8),c,2.8)
 		"help":
-			draw_arc(p+Vector2(0,-4),5.1,PI*.88,TAU+PI*.54,20,c,2.4,true)
-			line(p+Vector2(0,1),p+Vector2(0,4),c,2.4)
-			draw_circle(p+Vector2(0,9),1.8,c)
+			paths(p,[Vector2(-8,-8),Vector2(0,-5),Vector2(8,-8),Vector2(8,7),Vector2(0,10),Vector2(-8,7),Vector2(-8,-8)],c)
+			line(p+Vector2(0,-5),p+Vector2(0,10),c)
 		"speed":
 			arrow(p.x-5,p.y,6,c)
 			arrow(p.x+4,p.y,6,c)
-		_: jewel(p,5,c)
+		_: jewel(p,4,c)
+
+func vessel_mark(p,kind,c,k=1.):
+	if kind==1:
+		for x in [-9,9]:
+			var q=p+Vector2(x*k,0)
+			paths(q,[Vector2(0,-15),Vector2(3,-8),Vector2(3,11),Vector2(-3,11),Vector2(-3,-8),Vector2(0,-15)],c,1.6,k)
+		paths(p,[Vector2(-9,-2),Vector2(0,-9),Vector2(9,-2),Vector2(9,5),Vector2(-9,5),Vector2(-9,-2)],c,1.6,k)
+	else:
+		var w=8. if kind==0 else 11.
+		paths(p,[Vector2(0,-17),Vector2(w,-7),Vector2(w,10),Vector2(w*.68,15),Vector2(-w*.68,15),Vector2(-w,10),Vector2(-w,-7),Vector2(0,-17)],c,1.55,k)
+		if kind==0:
+			paths(p,[Vector2(-4,8),Vector2(-4,-3),Vector2(0,-6),Vector2(4,-3),Vector2(4,8),Vector2(-4,8)],c,1.35,k)
+		else:
+			draw_arc(p,5.4*k,0,TAU,24,c,1.55,true)
+			line(p+Vector2(0,-4)*k,p+Vector2(0,-11)*k,c,1.7)
 
 func dial(id,p,r,label="",hot=false,accent=CYAN):
 	var hz=Rect2(p-Vector2.ONE*(r+9),Vector2.ONE*(r+9)*2.)
 	var over=hz.has_point(master.pointer) and not master.touch_input
 	var active=hot or over
 	var led=accent if active else Color(MUTE,.88)
-	var glass=Color("16415aef") if active else Color("071c32ed")
+	var glass=Color("264550ef") if active else Color("14252ded")
 	if master.button and master.target==id: glass=glass.darkened(.3)
 	draw_circle(p+Vector2(0,3),r+1.5,Color("020e20a6"))
 	draw_circle(p,r,glass)
@@ -157,15 +197,16 @@ func fade(x,y,w,h,left,right):
 	draw_polygon(PackedVector2Array([Vector2(x,y),Vector2(x+w,y),Vector2(x+w,y+h),Vector2(x,y+h)]),PackedColorArray([left,right,right,left]))
 
 func crest(pt,s,col=GOLD):
-	for i in 6:
-		var a=Vector2.UP.rotated(TAU*i/6)
-		var b=Vector2.UP.rotated(TAU*(i+1)/6)
-		line(pt+a*s,pt+b*s,col,2)
-	poly([pt+Vector2(-.06,-.69)*s,pt+Vector2(-.06,.12)*s,pt+Vector2(-.55,.22)*s],PAPER)
-	poly([pt+Vector2(.04,-.45)*s,pt+Vector2(.04,.12)*s,pt+Vector2(.52,.2)*s],col)
-	for i in 2:
-		var q=pt+Vector2(0,.26+i*.17)*s
-		draw_polyline(PackedVector2Array([q+Vector2(-.53,0)*s,q+Vector2(-.21,.084)*s,q+Vector2(.22,-.034)*s,q+Vector2(.51,.019)*s]),[CYAN,PAPER][i],maxf(1.6,s*.076),true)
+	for a in [0.,PI*.5,PI,PI*1.5]:
+		draw_arc(pt,s,a+.11,a+PI*.5-.11,24,col,maxf(1.4,s*.055),true)
+		var d=Vector2.UP.rotated(a)
+		line(pt+d*s*.85,pt+d*s*1.10,col,1.8)
+	var k=s/26.
+	paths(pt,[Vector2(-9,11),Vector2(-6,-3),Vector2(-6,-10),Vector2(0,-16),Vector2(6,-10),Vector2(6,-3),Vector2(9,11)],PAPER,1.8,k)
+	line(pt+Vector2(-6,-3)*k,pt+Vector2(6,-3)*k,col,2.)
+	line(pt+Vector2(-2,-9)*k,pt+Vector2(2,-9)*k,CYAN,2.)
+	for y in [13,17]:
+		paths(pt,[Vector2(-15,y),Vector2(-9,y-2),Vector2(-3,y),Vector2(3,y-2),Vector2(9,y),Vector2(15,y-2)],CYAN,1.4,k)
 
 func menu():
 	fade(0,0,W*.75,H,Color("04182cfb"),Color("06203b00"))
@@ -195,7 +236,7 @@ func menu():
 	dial("help",Vector2(W-66,65),24)
 	btn("mute","静音" if m.muted else "音效",W-193,38,94,57,false,20)
 	txt("海域   /   "+m.chart.name.left(16),left+11,H-47,19,MUTE)
-	txt("TF    0.10    /    ARCHIPELAGO",W-42,H-44,14,Color(PAPER,.81),1.)
+	txt("TF    0.11    /    波潮港",W-42,H-44,14,Color(PAPER,.81),1.)
 
 func ring(p,r,color,width=2,part=1.):
 	if part<=0.: return
@@ -223,9 +264,8 @@ func in_world():
 	for f in g.forts:
 		var q=B.pos(f.p)
 		var t=PALETTE[f.side if f.side>=0 else 2]
-		var c=Color(t,.84 if f.side>=0 else .39)
 		var size=f.radius*.001
-		ring(q,size+.07,c,2.6 if f.side>=0 else 1.55)
+
 		if m.picked==f.id:
 			var reach=g.r[f.kind+"rng"]
 			if f.kind in ["a","m","d"]: reach=maxf(reach,g.r[f.kind+"wall"])
@@ -251,8 +291,7 @@ func in_world():
 		elif f.side>=0 and f.hp<f.max:
 			bar(anchor,77 if f.id<2 else 52,float(f.hp)/f.max,t)
 		elif f.side<0 and f.kind=="b":
-			jewel(anchor,10,INK)
-			jewel(anchor,6,GOLD)
+			pennant(anchor)
 	for u in g.units.values():
 		var c=PALETTE[u.side]
 		var p=B.unit_pos(u)
@@ -261,7 +300,7 @@ func in_world():
 		if not fitting(loc): continue
 		var scale=B.pixels_at(p)
 		if u.id in m.selected:
-			ring(p,.237,c,2.45)
+			sight(loc,c)
 			if u.path.size()>0:
 				var a=loc
 				var cnt=0
@@ -274,59 +313,18 @@ func in_world():
 					a=end
 				if fitting(a): jewel(a,4,c)
 		if u.hp<u.max: bar(loc-Vector2(0,clampf(scale*.29,13,55)),clampf(scale*.335,17,49),float(u.hp)/u.max,c)
-		if u.p!=u.prev:
-			var dir=Vector3(u.face.x,0,u.face.y).normalized()
-			for i in [-1,1]:
-				var wake=p-dir*.43+dir.cross(Vector3.UP)*.217*i
-				if B.in_front(wake):
-					line(B.cam.unproject_position(p-dir*.13+dir.cross(Vector3.UP)*.09*i),B.cam.unproject_position(wake),Color(PAPER,.47),1.7)
-			var bubble=p-dir*(.33+fmod(time*1.1,.34))
-			if B.in_front(bubble): draw_circle(B.cam.unproject_position(bubble),2.3,Color(PAPER,.41))
-	for s in g.shots:
-		var f=clampf((g.tick+B.fractions-s.time)/float(s.hit-s.time),0,1)
-		var flight=B.pos(s.from).lerp(B.pos(s.to),f)+Vector3.UP*(.25+sin(f*PI)*.76)
-		if B.in_front(flight):
-			var p=B.cam.unproject_position(flight)
-			if fitting(p):
-				draw_circle(p,11,Color(CYAN,.38))
-				draw_circle(p,5,PAPER)
-		ring(B.pos(s.to),g.r.blast,Color(ORANGE,.6),1.8)
 	for fx in m.effects:
 		var e=fx.e
-		var v=fx.life
+		if e[0] not in ["capture","supply"]: continue
 		var center=B.pos(e[1],.08)
 		if not B.in_front(center): continue
-		var pos=B.cam.unproject_position(center)
-		if not fitting(pos,220.): continue
-		var c=PALETTE[e[2]]
-		var fadeout=1-v
-		if e[0]=="beam":
-			var from=B.screen(e[1],1.051 if e[4]=="h" else (.473 if e[4] in ["a","m"] else .146))
-			if not B.in_front(B.pos(e[3],.134)): continue
-			var to=B.screen(e[3],.134)
-			if not fitting(to,250.): continue
-			line(from,to,Color(c,.51*fadeout),6.1)
-			line(from,to,Color(PAPER,fadeout),2.1)
-			draw_circle(from,8*fadeout,Color(PAPER,fadeout))
-			draw_circle(to,9*fadeout,Color(GOLD,fadeout))
-			for i in 5:
-				var d=Vector2.UP.rotated(i*TAU/5+.42)
-				line(to+d*(3+9*v),to+d*(10+12*v),Color(PAPER,fadeout),1.9)
-		elif e[0] in ["capture","build","supply","buy","move","pulse"]:
-			var rad=.53
-			if e[0]=="pulse": rad=e[3]*.001
-			if e[0]=="capture": rad=1.05
-			ring(B.pos(e[1]),.03+rad*v,Color(c,fadeout),2+3*fadeout)
-			if e[0]=="capture" or e[0]=="supply":
-				var label="占领成功" if e[0]=="capture" else "+"+str(e[3])
-				txt(label,pos.x+1,pos.y-26-v*47,22,Color(INK,fadeout),.5)
-				txt(label,pos.x,pos.y-28-v*47,22,Color(GOLD,fadeout),.5)
-		elif e[0] in ["burst","splash"]:
-			ring(B.pos(e[1]),.06+v*.65,Color(PAPER,fadeout),4*fadeout)
-			for i in 12:
-				var p=pos+Vector2.RIGHT.rotated(i*2.399)*ratio*(.19+i*.032)*v
-				p.y-=sin(v*PI)*ratio*.38
-				draw_circle(p,1+6*fadeout,Color([PAPER,CYAN,GOLD][i%3],fadeout))
+		var at=B.cam.unproject_position(center)-Vector2(0,36+fx.life*25)
+		if not fitting(at): continue
+		var opacity=1.-fx.life
+		var label="占领成功" if e[0]=="capture" else "+"+str(e[3])
+		line(at-Vector2(31,-6),at+Vector2(31,6),Color(GOLD,opacity),1.4)
+		txt(label,at.x+1,at.y+1,21,Color(INK,opacity),.5)
+		txt(label,at.x,at.y,21,Color(PAPER,opacity),.5)
 	if m.select_drag:
 		var region=Rect2(m.origin,m.pointer-m.origin).abs()
 		draw_rect(region,Color(CYAN,.135))
@@ -402,15 +400,7 @@ func fleet_slot(x,y,i):
 	draw_arc(q,24,0,TAU,42,Color(c,.62),1.15,true)
 	draw_arc(q,27,-PI*.9,-PI*.07,27,Color(c,.9),2.2,true)
 	draw_arc(q,27,PI*.12,PI*.54,20,Color(c,.52),1.15,true)
-	if i==0:
-		poly([q+Vector2(-14,3),q+Vector2(15,3),q+Vector2(8,10),q+Vector2(-8,10)],c)
-		poly([q+Vector2(-8,-1),q+Vector2(4,-13),q+Vector2(4,-1)],PAPER if can else c)
-	elif i==1:
-		for j in [-6,4]: arrow(q.x+j,q.y,8,c)
-	else:
-		draw_circle(q,8,c)
-		draw_arc(q,14,-PI*.54,PI*.67,28,PAPER if can else c,1.7,true)
-		line(q-Vector2(0,15),q-Vector2(0,21),c)
+	vessel_mark(q,i,c)
 	txt(NAMES[i],x-6,y-4,23,PAPER if can else MUTE)
 	txt(str(price),x-6,y+19,17,c)
 	if not m.touch_input:
@@ -635,7 +625,9 @@ func online():
 			panel("个人资料    #"+str(m.user.get("id","")),744,493)
 			txt("呼号",mx+61,my+167,21,MUTE)
 			for i in 6:
-				btn("badge:"+str(i),MARKS[i],mx+63+104*i,my+222,93,68,m.badge==i,24)
+				btn("badge:"+str(i),"",mx+63+104*i,my+222,93,68,false,24)
+				insignia(Vector2(mx+109+104*i,my+248),i,1.35)
+				txt(MARKS[i],mx+109+104*i,my+280,14,GOLD if m.badge==i else PAPER,.5)
 			btn("logout","退出登录",mx+63,my+354,274,65)
 			btn("profileSave","修改资料",mx+377,my+354,302,65,true)
 		"host","join":
@@ -651,7 +643,8 @@ func online():
 			panel("联机大厅",1074,638)
 			var x=mx+42
 			var top=my+118
-			btn("profile",MARKS[int(m.user.badge)]+"    "+m.user.nick.left(9),mx+579,my+26,310,54,false,20)
+			btn("profile",m.user.nick.left(9),mx+579,my+26,310,54,false,20)
+			insignia(Vector2(mx+609,my+51),int(m.user.badge))
 			for i in 3:
 				btn("tab:"+str(i),["公开房间","共享海图","战局回放"][i],x+i*182,top,168,52,m.tab==i,19)
 			btn("refresh","刷新",mx+891,top,139,52,false,19)
@@ -689,25 +682,24 @@ func _draw():
 	ratio=H/B.vertical_span()
 	regions=[]
 	if master.page=="menu":
-		# Slow rotating lantern ray and sea-glass highlights over the harbour.
-		var origin=B.cam.unproject_position(B.pos(g.forts[0].p,1.38)+Vector3(.086,0,.036))
-		var theta=time*.93
-		var delta=Vector2(cos(theta),sin(theta)*.45)
-		draw_polygon(PackedVector2Array([origin,origin+delta.rotated(.136)*490,origin+delta.rotated(-.136)*490]),PackedColorArray([Color(CYAN,.29),Color(CYAN,0),Color(CYAN,0)]))
+		# The narrow lamp has a fade across the beam as well as down its
+		# length. It is an optical cue, not an opaque triangle over the sea.
+		var origin=B.cam.unproject_position(B.pos(g.forts[0].p,1.421)+Vector3(.081,0,.078))
+		var ink=Color("e4eed3")
+		var theta=time*.73
+		var delta=Vector2(cos(theta),sin(theta)*.35)
+		for i in 8:
+			var a=(i-4)*.032
+			var bb=a+.032
+			var mid=(a+bb)*.5
+			var strength=exp(-pow(mid*15.,2.))*.068
+			var r1=delta.rotated(a)
+			var r2=delta.rotated(bb)
+			draw_polygon(PackedVector2Array([origin+r1*4,origin+r1*238,origin+r2*238,origin+r2*4]),
+				PackedColorArray([Color(ink,strength),Color(ink,0.),Color(ink,0.),Color(ink,strength)]))
 		for i in 7:
-			draw_circle(origin,(7-i)*4.8,Color(CYAN,.042+i*.006))
-		draw_circle(origin,5+sin(time*3.),PAPER)
-		for i in 3:
-			var p=Vector2(fposmod(time*64.+i*46.+293.,W+180)-90,81+sin(time*.74+i)*13.+i*19.)
-			for sign_id in [-1,1]:
-				var wing=Vector2(sign_id,-.5*sin(time*4.2+i*.69))
-				var arc=PackedVector2Array([p,p+Vector2(sign_id*7,-5),p+wing*16.])
-				draw_polyline(arc,Color(PAPER,.91),2.3,true)
-		for i in 13:
-			var q=Vector2(fposmod(time*(17+i)+i*91.,W),H*.78+sin(i*138.+time*.8)*H*.08)
-			var k=maxf(0.,sin(i*15.+time*2.7))
-			line(q-Vector2(0,7)*k,q+Vector2(0,7)*k,Color(PAPER,k*.71),2)
-			line(q-Vector2(4,0)*k,q+Vector2(4,0)*k,Color(PAPER,k*.71),1.6)
+			draw_circle(origin,15.-i*1.6,Color(ink,.018+i*.009))
+		draw_circle(origin,2.4+sin(time*1.7)*.31,Color(ink,.86))
 		menu()
 	elif master.page=="battle": battle()
 	else: sheets()

@@ -16,26 +16,22 @@ canvas{display:block;outline:none}
 <canvas id="canvas" tabindex="0"></canvas>
 <div id="voyage" aria-label="载入海域">
 <svg width="280" height="165" viewBox="0 0 280 165">
-<g transform="translate(98,0) scale(.17)">
-<path d="M256 55L438 153V327L256 463 74 327V153Z" fill="none" stroke="#f7c76b" stroke-width="14"/>
-<path d="M253 93L254 293 139 317Z" fill="#fff5d3"/><path d="M272 137L386 310 272 292Z" fill="#ffc050"/>
-<path d="M82 308Q154 377 256 332T430 308Q369 364 258 388T82 308" fill="#5ce0de"/>
-</g>
+<image href="index.icon.png" x="99" y="7" width="82" height="82"/>
 <text x="142" y="111" font-family="serif" font-size="15" font-weight="bold" fill="#ffedae" text-anchor="middle" letter-spacing="5">TIDEFRONT</text>
 <path d="M29 135H251" stroke="#275069" stroke-width="2"/>
 <path id="wake" d="M29 135H251" stroke="#f7c76b" stroke-width="3" stroke-dasharray="222" stroke-dashoffset="210"/>
 <text id="notice" x="140" y="160" font-family="sans-serif" fill="#f6c977" text-anchor="middle" font-size="14"></text>
 </svg>
 </div>
-<script src="index.js?v=94e9e2b76cb535e53b5de5d9" id="tidefront-engine"></script>
+<script src="index.js?v=e6fcdabf1bf3c9fed5a20caf" id="tidefront-engine"></script>
 <script type="module">
-const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":9354548,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":9447120,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const release = new URL(document.getElementById('tidefront-engine').src).searchParams.get('v');
 const boot = document.getElementById('voyage');
 const notice = document.getElementById('notice');
 try {
   if (release) {
-    const {bootTidefront} = await import('./boot.mjs?v=94e9e2b76cb535e53b5de5d9');
+    const {bootTidefront} = await import('./boot.mjs?v=e6fcdabf1bf3c9fed5a20caf');
     await bootTidefront(config, release);
   } else {
     const progress = document.getElementById('wake');

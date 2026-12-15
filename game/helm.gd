@@ -304,7 +304,7 @@ func _process(dt):
 	for fx in effects.duplicate():
 		fx.life+=dt/fx.len
 		if fx.life>=1.: effects.erase(fx)
-	board.update_world(dt,elapsed*10.)
+	board.update_world(dt,elapsed*10.,effects)
 	ui.queue_redraw()
 
 func select_ship(id,group_all=false):

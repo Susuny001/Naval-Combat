@@ -1,5 +1,9 @@
 extends Node3D
-const Yard=preload("res://art/yard.gd")
+const Shoreline=preload("res://art/shoreline.gd")
+const WorldEffects=preload("res://art/regatta_fx.gd")
+const Surfaces=preload("res://art/detail_mesh.gd")
+const Dockyard=preload("res://art/dockyard.gd")
+const Cutters=preload("res://art/cutters.gd")
 const Fleet=preload("res://fleet.gd")
 # A chart seen from directly above becomes a true perspective scene as the
 # elevation falls. Zoom is the visible height at the focus point in metres.
@@ -9,11 +13,22 @@ const HOME_ZOOM=15.25
 const MIN_ZOOM=1.18
 const MAX_ZOOM=19.5
 const HAZE=Color("7fabb8")
-var kit=Yard.new()
+var shoreline=Shoreline.new()
+var vfx=WorldEffects.new()
+var terrain=MeshInstance3D.new()
+var shore_batches={}
+var active_shore=[]
+var shore_detail=false
+var last_fade=-1.
+var dockyard=Dockyard.new()
+var cutters=Cutters.new()
 var library={}
+var close_structures={}
+var close_ships={}
+var art_tick=0.
+var sun=DirectionalLight3D.new()
 var cam=Camera3D.new()
 var sea=ShaderMaterial.new()
-var shore_material=ShaderMaterial.new()
 var landmarks=[]
 var ships={}
 var focus=Vector3(6.5,0,6.5)
@@ -48,17 +63,43 @@ func _ready():
 	atmosphere.environment=Environment.new()
 	atmosphere.environment.background_mode=Environment.BG_SKY
 	atmosphere.environment.sky=sky
+	atmosphere.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	atmosphere.environment.ambient_light_color=Color("c7e1f7")
+	atmosphere.environment.ambient_light_energy=.54
 	add_child(atmosphere)
+	sun.light_color=Color("fff0cd")
+	sun.light_energy=.91
+	sun.rotation_degrees=Vector3(-49.,-27.,0.)
+	# The miniature deck uses hand-shaped contact occlusion; a dynamic atlas
+	# at this scale causes self-shadow bands on Android and Web.
+	sun.shadow_enabled=false
+	add_child(sun)
 	sea.shader=preload("res://art/water.gdshader")
 	sea.set_shader_parameter("haze",HAZE)
 	var ocean=PlaneMesh.new()
 	ocean.size=Vector2(340,340)
 	ocean.material=sea
 	instance(ocean,Vector3(6.5,0,6.5))
-	shore_material.shader=preload("res://art/coast.gdshader")
-	shore_material.set_shader_parameter("haze",HAZE)
-	instance(kit.archipelago(),Vector3.ZERO).material_override=shore_material
-	instance(kit.boundary_buoys(),Vector3.ZERO)
+	add_child(terrain)
+	choose_shore(false)
+	instance(shoreline.marks(),Vector3.ZERO)
+	add_child(vfx)
+
+func choose_shore(near):
+	if not shore_batches.has(near):
+		var model=shoreline.terrain(near)
+		var copies=[]
+		for i in model.get_surface_count():
+			var original=model.surface_get_material(i)
+			if original is ShaderMaterial:
+				var distinct=original.duplicate()
+				model.surface_set_material(i,distinct)
+				copies.append(distinct)
+		shore_batches[near]=[model,copies]
+	terrain.mesh=shore_batches[near][0]
+	active_shore=shore_batches[near][1]
+	shore_detail=near
+	last_fade=-1.
 
 func instance(item,p):
 	var node=MeshInstance3D.new()
@@ -177,12 +218,20 @@ func apply():
 	var arm=Vector3(0,sin(pitch),cos(pitch)).rotated(Vector3.UP,yaw)
 	cam.position=focus+arm*distance
 	cam.look_at(focus)
-	shore_material.set_shader_parameter("foreground_fade",0. if preview else 1.-smoothstep(.375,.72,pitch))
+	var near=preview or zoom < (6.9 if shore_detail else 6.4)
+	if near!=shore_detail: choose_shore(near)
+	var fade=0. if preview else 1.-smoothstep(.375,.72,pitch)
+	if absf(fade-last_fade)>.008:
+		for part in active_shore: part.set_shader_parameter("border_fade",fade)
+		last_fade=fade
 
 func start(g,attract=false):
 	for n in landmarks+ships.values(): n.queue_free()
 	ships.clear()
 	landmarks.clear()
+	close_structures.clear()
+	close_ships.clear()
+	art_tick=0.
 	preview=attract
 	game=g
 	var shore=PackedVector4Array()
@@ -191,6 +240,7 @@ func start(g,attract=false):
 		landmarks.append(instance(null,pos(f.p)))
 		shore[f.id]=Vector4(f.p.x*.001,f.p.y*.001,f.radius*.001,0.)
 	sea.set_shader_parameter("slots",game.forts.size())
+	sea.set_shader_parameter("preview_mode",1. if preview else 0.)
 	sea.set_shader_parameter("islands",shore)
 	home()
 	update_world(0,1.)
@@ -198,15 +248,47 @@ func start(g,attract=false):
 func unit_pos(u):
 	return pos(u.prev).lerp(pos(u.p),fractions)
 
-func update_world(dt,alpha):
+func select_close():
+	# Hysteresis plus a fixed detail budget keeps busy mobile fleet shots
+	# independent of how many ships the rules allow.
+	var screen_size=get_viewport().get_visible_rect().size
+	var view=Rect2(Vector2(-80,-80),screen_size+Vector2.ONE*160.)
+	var forts=[]
+	var vessels=[]
+	for f in game.forts:
+		var pt=pos(f.p,.40)
+		if not in_front(pt) or not view.has_point(cam.unproject_position(pt)): continue
+		var pixels=pixels_at(pt)*f.radius*.0015
+		if pixels>(74. if close_structures.has(f.id) else 86.):
+			forts.append([f.id,pt.distance_squared_to(focus)])
+	for u in game.units.values():
+		var pt=unit_pos(u)+Vector3.UP*.13
+		if not in_front(pt) or not view.has_point(cam.unproject_position(pt)): continue
+		var pixels=pixels_at(pt)*.47
+		if pixels>(58. if close_ships.has(u.id) else 72.):
+			vessels.append([u.id,pt.distance_squared_to(focus)])
+	forts.sort_custom(func(a,b): return a[1]<b[1])
+	vessels.sort_custom(func(a,b): return a[1]<b[1])
+	close_structures={}
+	close_ships={}
+	for i in mini(3,forts.size()): close_structures[forts[i][0]]=true
+	for i in mini(8,vessels.size()): close_ships[vessels[i][0]]=true
+
+func update_world(dt,alpha,fxs=[]):
 	clock+=dt
 	fractions=clampf(alpha,0,1)
 	apply()
 	sea.set_shader_parameter("clock",clock)
+	sea.set_shader_parameter("chart_focus",Vector2(focus.x,focus.z))
+	art_tick-=dt
+	if art_tick<=0.:
+		select_close()
+		art_tick=.09
 	for f in game.forts:
-		var key=f.kind+str(f.side)
+		var close=close_structures.has(f.id)
+		var key=f.kind+str(f.side)+":"+str(close)
 		if not library.has(key):
-			library[key]=kit.port(f.side) if f.kind=="h" else kit.outpost(f.kind,f.side)
+			library[key]=dockyard.port(f.side,close) if f.kind=="h" else dockyard.outpost(f.kind,f.side,close)
 		var n=landmarks[f.id]
 		if n.mesh!=library[key]:
 			n.mesh=library[key]
@@ -218,14 +300,23 @@ func update_world(dt,alpha):
 			ships[id].queue_free()
 			ships.erase(id)
 	for u in game.units.values():
-		var key="unit"+str(u.type)+str(u.side)
-		if not library.has(key): library[key]=kit.vessel(u.type,u.side)
+		var close=close_ships.has(u.id)
+		var key="unit"+str(u.type)+str(u.side)+":"+str(close)
+		if not library.has(key): library[key]=cutters.vessel(u.type,u.side,close)
 		if not ships.has(u.id):
-			ships[u.id]=instance(library[key],pos(u.p))
+			ships[u.id]=instance(null,pos(u.p))
 			ships[u.id].rotation.y=atan2(-u.face.x,-u.face.y)
 			ships[u.id].scale=Vector3.ONE*clampf(u.radius/[120.,90.,140.][u.type],.66,1.48)
 		var boat=ships[u.id]
+		if boat.mesh!=library[key]:
+			boat.mesh=library[key]
 		boat.position=unit_pos(u)
 		boat.position.y=.014*sin(clock*4+u.id)
 		var target=atan2(-u.face.x,-u.face.y)
 		boat.rotation=Vector3(.045*cos(clock*3.+u.id),lerp_angle(boat.rotation.y,target,minf(1,dt*12)),.067*sin(clock*4.5+u.id*5))
+	vfx.paint(self,fxs)
+func _exit_tree():
+	library.clear()
+	shore_batches.clear()
+	active_shore.clear()
+	Surfaces.materials.clear()

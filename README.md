@@ -1,6 +1,6 @@
 # 潮汐战线 · Tidefront
 
-两方实时海岛策略游戏。Godot 4.7.2 原生 3D 沙盘、动态海面、低多边形港口和舰船，含原创配乐和音效。单人对局离线运行；联机由一个 Node 20 实例同步。浏览器和 Android 共用 `game/` 下的场景、输入、战斗和网络代码，不是 WebView。网页版只让 HTML 启动 WebAssembly、显示加载进度和挂载画布，不用 DOM 画游戏界面。
+两方实时海岛策略游戏。Godot 4.7.2 原生 3D 沙盘、动态海面、分档细节的港口与舰船，含原创配乐和音效。单人对局离线运行；联机由一个 Node 20 实例同步。浏览器和 Android 共用 `game/` 下的场景、输入、战斗和网络代码，不是 WebView。网页版只让 HTML 启动 WebAssembly、显示加载进度和挂载画布，不用 DOM 画游戏界面。
 
 ## 直接用 Trae 部署
 
@@ -58,5 +58,7 @@ godot --path game --script ../tests/movie.gd --write-movie "$PWD/match.avi" --fi
 测试脚本操控镜头、招募、行军和建营，伤害与占领由实战规则计算，不注入战果。画面取决于渲染设备；软件渲染录制的固定帧率不是设备性能数据。
 
 ## 资源与许可
+
+0.11.0 可见素材重建、几何预算和同机位复核方法见 [美术与验证](ART.md)。
 
 3D 几何、海面着色、图标、HUD 与交互源文件位于 `game/`。音频可从 `tools/score.py` 重制（Python、NumPy、SciPy、FFmpeg）。[Godot 与其第三方许可](game/art/engine-licenses.txt)；[Noto CJK 子集字体许可](game/art/OFL.txt)。游戏中也可从舰长手册查看。
