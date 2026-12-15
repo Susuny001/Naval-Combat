@@ -27,15 +27,15 @@ canvas{display:block;outline:none}
 <text id="notice" x="140" y="160" font-family="sans-serif" fill="#f6c977" text-anchor="middle" font-size="14"></text>
 </svg>
 </div>
-<script src="index.js?v=bc1188234f1e22b11ff0c970" id="tidefront-engine"></script>
+<script src="index.js?v=94e9e2b76cb535e53b5de5d9" id="tidefront-engine"></script>
 <script type="module">
-const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":9339320,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":9354548,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const release = new URL(document.getElementById('tidefront-engine').src).searchParams.get('v');
 const boot = document.getElementById('voyage');
 const notice = document.getElementById('notice');
 try {
   if (release) {
-    const {bootTidefront} = await import('./boot.mjs?v=bc1188234f1e22b11ff0c970');
+    const {bootTidefront} = await import('./boot.mjs?v=94e9e2b76cb535e53b5de5d9');
     await bootTidefront(config, release);
   } else {
     const progress = document.getElementById('wake');

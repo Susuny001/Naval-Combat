@@ -3,6 +3,7 @@ render_mode unshaded, cull_disabled;
 uniform vec4 islands[17];
 uniform int slots;
 uniform float clock;
+uniform vec4 haze : source_color = vec4(.498,.670,.722,1.);
 varying vec2 world;
 void vertex() {
     world = (MODEL_MATRIX*vec4(VERTEX,1.)).xz;
@@ -54,5 +55,6 @@ void fragment(){
     float dots=1.-smoothstep(.13,.18,abs(fract((p.x+p.y)*4.)-.5));
     c*=.84+.16*smoothstep(-.37,.013,k);
     c=mix(c,vec3(.82,.986,.893),edge*(.14+.64*dots));
-    ALBEDO=clamp(c,0.,1.);
+    float air = smoothstep(21.,87.,length(p-CAMERA_POSITION_WORLD.xz));
+    ALBEDO=mix(clamp(c,0.,1.),haze.rgb,air);
 }

@@ -37,9 +37,17 @@ var fingers={}
 var dragging=false
 var button=0
 var target=""
-var orbit=false
 var box_mode=false
 var multi=false
+var camera_keys={}
+var touch_input=OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
+var gesture_start={}
+var gesture_last={}
+var gesture_changed={}
+var gesture_mode=""
+var gesture_dirty=false
+var gesture_age=0.
+var gesture_anchor=Vector2.ZERO
 var speed=1
 var elapsed=0.
 var queue=[]
@@ -137,9 +145,10 @@ func change(next):
 	fade=1.
 	choice={}
 	tip_time=0
-	select_drag=false
-	button=0
-	target=""
+	abort_pointer()
+	camera_keys.clear()
+	reset_gesture()
+	multi=not fingers.is_empty()
 	match next:
 		"auth":
 			field("用户名",config.get_value("user","name",""))
@@ -169,10 +178,7 @@ func field(hint,value,secret=false):
 	edit.add_theme_color_override("font_placeholder_color",HUD.MUTE)
 	edit.add_theme_color_override("caret_color",HUD.GOLD)
 	for id in ["normal","focus"]:
-		var style=StyleBoxFlat.new()
-		style.bg_color=HUD.INK
-		style.border_width_bottom=3
-		style.border_color=HUD.GOLD if id=="focus" else HUD.EDGE
+		var style=StyleBoxEmpty.new()
 		style.content_margin_left=16
 		style.content_margin_right=16
 		edit.add_theme_stylebox_override(id,style)
@@ -222,7 +228,6 @@ func launch(kind,map,options,team,roster):
 	last_id=-1
 	choice={}
 	box_mode=false
-	orbit=false
 	speed=1
 	elapsed=0
 	frames={}
@@ -286,9 +291,16 @@ func _process(dt):
 			elapsed-=.1
 	else: elapsed=.1
 	if active:
-		var keys=Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
-		board.focus+=keys.rotated(Vector3.UP,board.yaw)*dt*board.zoom*.59
-		board.yaw+=(int(Input.is_key_pressed(KEY_E))-int(Input.is_key_pressed(KEY_Q)))*dt*1.68
+		flush_touch_camera(dt)
+		board.tick_camera(dt)
+		var keys=Vector3(float(camera_keys.has(KEY_D))-float(camera_keys.has(KEY_A)),0,float(camera_keys.has(KEY_S))-float(camera_keys.has(KEY_W)))
+		if keys.length_squared()>0.:
+			board.focus+=keys.normalized().rotated(Vector3.UP,board.yaw)*dt*board.zoom*.69
+		var raise_camera=camera_keys.has(KEY_Q) or camera_keys.has(KEY_UP)
+		var lower_camera=camera_keys.has(KEY_E) or camera_keys.has(KEY_DOWN)
+		var tilt=float(raise_camera)-float(lower_camera)
+		if tilt!=0.:
+			board.tilt_at(ui.size*.5,tilt*dt*1.09)
 	for fx in effects.duplicate():
 		fx.life+=dt/fx.len
 		if fx.life>=1.: effects.erase(fx)
@@ -318,11 +330,10 @@ func choose_fort(id):
 	play("select")
 
 func send_to(at,fort):
-	var q=board.flat(at)
-	if fort<0 and (minf(q.x,q.z)<0 or maxf(q.x,q.z)>13):
-		notify_text("航线不能超出浮标边界")
+	var q=board.pos(game.forts[fort].p) if fort>=0 else board.ground_at(at)
+	if q==null or (fort<0 and (minf(q.x,q.z)<0 or maxf(q.x,q.z)>13)):
+		notify_text("请把目的地选在航区内")
 		return
-	if fort>=0: q=board.pos(game.forts[fort].p)
 	emit_cmd(["move",selected.duplicate(),snappedf(q.x,.001),snappedf(q.z,.001),fort])
 	effect(["move",Vector2i(roundi(q.x*1000),roundi(q.z*1000)),side])
 	selected=[]
@@ -330,22 +341,26 @@ func send_to(at,fort):
 	choice={}
 
 func world_hit(at):
-	var scale=ui.size.y/board.cam.size
 	var f_id=-1
 	var nearest=1e8
 	for f in game.forts:
+		var p=board.pos(f.p)
+		if not board.in_front(p): continue
 		var h=1.25 if f.kind=="h" else (.89 if f.kind=="b" else .49)
 		var top=board.screen(f.p,h)
 		var bottom=board.screen(f.p)
 		var d=Geometry2D.get_closest_point_to_segment(at,top,bottom).distance_to(at)
-		if d<maxf(27.,scale*f.radius*.001) and d<nearest:
+		if d<maxf(25.,board.pixels_at(p)*f.radius*.001) and d<nearest:
 			f_id=f.id; nearest=d
 	var unit=-1
-	nearest=maxf(23.,scale*.182)
+	nearest=1e8
 	for u in game.units.values():
 		if u.side!=side: continue
-		var d=board.cam.unproject_position(board.unit_pos(u)+Vector3.UP*.095).distance_to(at)
-		if d<nearest:
+		var p=board.unit_pos(u)+Vector3.UP*.095
+		if not board.in_front(p): continue
+		var reach=maxf(21.,board.pixels_at(p)*maxf(.155,u.radius*.0012))
+		var d=board.cam.unproject_position(p).distance_to(at)
+		if d<reach and d<nearest:
 			unit=u.id
 			nearest=d
 	return [unit,f_id]
@@ -355,12 +370,13 @@ func click(at,right=false):
 	var hit=world_hit(at)
 	var unit=hit[0]
 	var fort=hit[1]
+	if right:
+		if selected.size(): send_to(at,fort)
+		return
 	if choice:
 		choice={}
 		return
-	if right and selected.size():
-		send_to(at,fort)
-	elif unit>=0 and fort>=0:
+	if unit>=0 and fort>=0:
 		choice={"unit":unit,"fort":fort,"at":at}
 	elif unit>=0:
 		select_ship(unit,last_id==unit and board.clock-since_tap<.37)
@@ -368,6 +384,12 @@ func click(at,right=false):
 		send_to(at,fort)
 	elif fort>=0: choose_fort(fort)
 	else: action("cancel")
+
+func abort_pointer():
+	button=0
+	select_drag=false
+	dragging=false
+	target=""
 
 func press(at,key):
 	if ui.size.x<ui.size.y: return
@@ -382,23 +404,23 @@ func press(at,key):
 	origin=at
 	button=key
 	dragging=false
+	select_drag=false
 	target=ui.find_hit(at)
 
 func drag(at):
-	var diff=at-pointer
 	var old=pointer
 	pointer=at
 	if not button or target!="" or page!="battle": return
-	if not dragging and origin.distance_to(at)<9: return
+	if not dragging and origin.distance_to(at)<8.: return
 	if not dragging:
 		dragging=true
+		old=origin
 		choice={}
-		select_drag=(button==1 and (box_mode or (not orbit and not multi and Input.is_key_pressed(KEY_SHIFT))))
+		board.stop_wheel()
+		select_drag=(button==MOUSE_BUTTON_LEFT and (box_mode or camera_keys.has(KEY_SHIFT) or Input.is_key_pressed(KEY_SHIFT)))
 	if select_drag: return
-	if button==2 or orbit:
-		board.yaw-=diff.x*.006
-		board.pitch+=diff.y*.0047
-		board.apply()
+	if button==MOUSE_BUTTON_RIGHT:
+		board.tilt_at(origin,-(at.y-old.y)*.0065)
 	else: board.pan(old,at)
 
 func release(at):
@@ -409,65 +431,156 @@ func release(at):
 	pointer=at
 	if select_drag:
 		var area=Rect2(origin,at-origin).abs()
-		selected=[]
+		var add=camera_keys.has(KEY_SHIFT) or Input.is_key_pressed(KEY_SHIFT)
+		if not add: selected=[]
 		for u in game.units.values():
-			if u.side==side and area.has_point(board.cam.unproject_position(board.unit_pos(u))): selected.append(u.id)
+			if u.side==side and not selected.has(u.id):
+				var pos=board.unit_pos(u)
+				if board.in_front(pos) and area.has_point(board.cam.unproject_position(pos)): selected.append(u.id)
 		picked=-1
 		select_drag=false
 		box_mode=false
 		if selected.size(): play("select")
-	elif target!="" and target==end and at.distance_to(origin)<19:
+	elif code==MOUSE_BUTTON_LEFT and target!="" and target==end and at.distance_to(origin)<19.:
 		action(target)
-	elif target=="" and end=="" and page=="battle" and not dragging and origin.distance_to(at)<12:
-		click(at,code==2)
+	elif code!=MOUSE_BUTTON_MIDDLE and target=="" and end=="" and page=="battle" and not dragging and origin.distance_to(at)<12.:
+		click(at,code==MOUSE_BUTTON_RIGHT)
 	target=""
 
+func reset_gesture():
+	gesture_start.clear()
+	gesture_last.clear()
+	gesture_changed.clear()
+	gesture_mode=""
+	gesture_age=0.
+	gesture_dirty=false
+
+func begin_gesture():
+	abort_pointer()
+	choice={}
+	board.stop_wheel()
+	reset_gesture()
+	if fingers.size()==2:
+		gesture_start=fingers.duplicate()
+		gesture_last=fingers.duplicate()
+
+# Coalesce both fingers' motion once per frame. Once intention is known, a
+# gesture cannot turn from zoom into tilt or vice versa until both are lifted.
+func flush_touch_camera(dt=0.):
+	if not gesture_dirty or not multi or fingers.size()!=2 or page!="battle" or gesture_start.size()!=2: return
+	gesture_age+=dt
+	var ids=fingers.keys()
+	ids.sort()
+	var a=ids[0]
+	var b=ids[1]
+	var now_a=fingers[a]
+	var now_b=fingers[b]
+	var span=now_a.distance_to(now_b)
+	if span<12.: return
+	var center=(now_a+now_b)*.5
+	if gesture_mode=="":
+		var initial_span=gesture_start[a].distance_to(gesture_start[b])
+		if initial_span<12.:
+			gesture_start=fingers.duplicate()
+			gesture_last=fingers.duplicate()
+			gesture_changed.clear()
+			gesture_age=0.
+			return
+		var first=now_a-gesture_start[a]
+		var second=now_b-gesture_start[b]
+		var translate=(first+second)*.5
+		var spread=absf(span-initial_span)
+		var vertical=absf(translate.y)
+		var together=first.y*second.y>0. and minf(absf(first.y),absf(second.y))>=3.
+		if together and vertical>9. and vertical>absf(translate.x)*.82 and vertical>spread*.91:
+			gesture_mode="pitch"
+			gesture_anchor=(gesture_start[a]+gesture_start[b])*.5
+		elif spread>10. and spread>vertical*1.09:
+			# One finger is sometimes reported a frame before the other.
+			# For vertical motion give its partner a short chance to catch up.
+			if gesture_changed.size()<2 and vertical>absf(translate.x)*1.35 and gesture_age<.06: return
+			gesture_mode="zoom"
+		else: return
+	var before=(gesture_last[a]+gesture_last[b])*.5
+	if gesture_mode=="pitch":
+		board.tilt_at(gesture_anchor,-(center.y-before.y)*.0066)
+	else:
+		var from_span=gesture_last[a].distance_to(gesture_last[b])
+		if from_span>=12.: board.pinch_at(before,center,clampf(from_span/span,.4,2.5))
+	gesture_last=fingers.duplicate()
+	gesture_dirty=false
+
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		camera_keys.clear()
+		fingers.clear()
+		multi=false
+		abort_pointer()
+		reset_gesture()
+
 func _input(event):
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode==KEY_ESCAPE: back()
+	if event is InputEventKey:
+		var key=event.physical_keycode if event.physical_keycode else event.keycode
+		if not event.pressed:
+			camera_keys.erase(key)
+			return
+		touch_input=false
+		if page=="battle": camera_keys[key]=true
+		if event.echo: return
+		var command=event.keycode if event.keycode else key
+		if command==KEY_ESCAPE:
+			if page=="battle" and (choice or selected.size()>0 or picked>=0 or box_mode): action("cancel")
+			else: back()
 		elif page=="battle":
-			match event.keycode:
-				KEY_1,KEY_2,KEY_3: action("buy:"+str(event.keycode-KEY_1))
+			match command:
+				KEY_1,KEY_2,KEY_3: action("buy:"+str(command-KEY_1))
 				KEY_SPACE: action("home")
 				KEY_TAB: action("all")
 				KEY_X: action("cancel")
 				KEY_F: action("box")
+				KEY_ENTER,KEY_KP_ENTER:
+					if ui.find_hit(pointer)=="" and selected.size()>0: click(pointer,true)
 		return
 	if event is InputEventScreenTouch:
+		touch_input=true
 		if event.pressed:
 			fingers[event.index]=event.position
-			if fingers.size()==1:
-				multi=false
-				press(event.position,1)
+			if fingers.size()==1 and not multi:
+				press(event.position,MOUSE_BUTTON_LEFT)
 			else:
 				multi=true
-				button=0
-				choice={}
-				select_drag=false
+				begin_gesture()
 		else:
+			if multi: flush_touch_camera(.07)
 			fingers.erase(event.index)
-			if not multi: release(event.position)
-			if fingers.is_empty(): multi=false
+			if not multi and not event.canceled: release(event.position)
+			else: abort_pointer()
+			if fingers.is_empty():
+				multi=false
+				reset_gesture()
+			elif fingers.size()==2:
+				begin_gesture()
 	elif event is InputEventScreenDrag:
 		if not fingers.has(event.index): return
-		var old=fingers.values()
+		touch_input=true
 		fingers[event.index]=event.position
 		if not multi: drag(event.position)
-		elif fingers.size()==2 and page=="battle":
-			var now=fingers.values()
-			var v1=old[1]-old[0]
-			var v2=now[1]-now[0]
-			if v2.length()<12 or v1.length()<12: return
-			board.yaw-=v1.angle_to(v2)
-			board.pitch+=(now[0].y+now[1].y-old[0].y-old[1].y)*.0024
-			board.scale_at((now[0]+now[1])*.5,v1.length()/v2.length())
+		elif fingers.size()==2 and page=="battle" and ui.size.x>=ui.size.y:
+			gesture_dirty=true
+			gesture_changed[event.index]=true
 	elif event is InputEventMouse and event.device!=InputEvent.DEVICE_ID_EMULATION and fingers.is_empty():
+		touch_input=false
 		if event is InputEventMouseMotion: drag(event.position)
 		elif event is InputEventMouseButton:
-			if event.button_index in [4,5]:
-				if event.pressed and page=="battle": board.scale_at(event.position,.847 if event.button_index==4 else 1.18)
-			elif event.pressed: press(event.position,event.button_index)
-			else: release(event.position)
+			if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				if event.pressed and page=="battle" and ui.size.x>=ui.size.y and ui.find_hit(event.position)=="":
+					pointer=event.position
+					var ratio=.825 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1./.825
+					board.wheel_at(event.position,pow(ratio,clampf(event.factor,.35,3.)))
+			elif event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_MIDDLE]:
+				if event.pressed: press(event.position,event.button_index)
+				else: release(event.position)
+
 func action(code):
 	if code=="" or code=="block": return
 	play("tap")
@@ -518,14 +631,13 @@ func action(code):
 			picked=-1
 			choice={}
 			box_mode=false
-			orbit=false
 		"radar":
-			board.focus=Vector3(clampf((pointer.x-30)/10,0,13),0,clampf((pointer.y-187)/10,0,13))
+			var uv=(pointer-ui.radar_box.position)/ui.radar_box.size
+			board.stop_wheel()
+			board.focus=Vector3(clampf(uv.x,0.,1.)*13,0,clampf(uv.y,0.,1.)*13)
 			board.apply()
-		"home": board.home(); orbit=false; box_mode=false
-		"plus","minus": board.scale_at(ui.size*.5,.78 if a=="plus" else 1.29)
-		"turn": orbit=not orbit; box_mode=false
-		"box": box_mode=not box_mode; orbit=false
+		"home": board.home(); box_mode=false
+		"box": box_mode=not box_mode
 		"choiceUnit":
 			if choice: select_ship(choice.unit)
 		"choiceFort":
@@ -706,4 +818,3 @@ func handle(data):
 				notify_text("房间已关闭")
 		"over":
 			if mode=="live": notify_text("双方战果已确认 · 回放已保存")
-

@@ -28,6 +28,7 @@ var box
 var mx
 var my
 var editor_rect
+var radar_box=Rect2()
 var credits=[]
 
 func find_hit(at):
@@ -42,7 +43,8 @@ func poly(points,c):
 	draw_colored_polygon(PackedVector2Array(points),c)
 
 func line(a,b,c,w=1.4):
-	draw_line(a,b,c,w,true)
+	if a.is_finite() and b.is_finite() and a.length_squared()<1e9 and b.length_squared()<1e9:
+		draw_line(a,b,c,w,true)
 
 func txt(s,x,y,px=22,c=PAPER,align=0,f=font):
 	var p=Vector2(roundf(x),roundf(y))
@@ -73,19 +75,83 @@ func arrow(x,y,r=9,c=PAPER,d=1):
 
 func btn(id,title,x,y,w,h=56,hot=false,px=22):
 	var bound=Rect2(x,y,w,h)
-	var hover=bound.has_point(master.pointer)
-	var c=GOLD if hot else (Color("255570") if hover else GLASS)
-	if master.button and hover and master.target==id: c=c.darkened(.19)
-	plate(x,y,w,h,c,GOLD if hot else (CYAN if hover else EDGE))
+	var over=bound.has_point(master.pointer) and not master.touch_input
+	var down=master.button!=0 and master.target==id and bound.has_point(master.pointer)
+	var color=INK if hot else (PAPER if over or down else MUTE)
+	var mid=Vector2(x+w*.5,y+h*.5)
 	if hot:
-		poly([Vector2(x+2,y+h),Vector2(x+w-10,y+h),Vector2(x+w-2,y+h-8),Vector2(x+11,y+h-8)],Color(ORANGE,.67))
-		line(Vector2(x+13,y+2),Vector2(x+w-3,y+2),PAPER,2)
-		if hover: line(Vector2(x+10,y+h-3),Vector2(x+w-11,y+h-3),PAPER,3)
-	if title=="−":
-		line(Vector2(x+w*.5-px*.36,y+h*.5),Vector2(x+w*.5+px*.36,y+h*.5),INK if hot else PAPER,3.1)
+		# A signal flag, rather than every control wearing another bordered card.
+		var fill=GOLD.darkened(.17) if down else GOLD
+		poly([Vector2(x+14,y+4),Vector2(x+w,y+4),Vector2(x+w-14,y+h-4),Vector2(x,y+h-4)],fill)
+		line(Vector2(x+19,y+9),Vector2(x+w-10,y+9),Color(PAPER,.62),1.3)
+		line(Vector2(x+9,y+h-8),Vector2(x+w-18,y+h-8),ORANGE,2.1)
 	else:
-		txt(title,x+w*.5,y+h*.5+px*.36,px,INK if hot else PAPER,.5)
-	regions.append([bound.grow(3.),id])
+		if over or down: rect(x,y+6,w,h-11,Color("2d7a8e42") if over else Color("0a213faf"))
+		var tint=Color(CYAN,.92) if over or down else Color(EDGE,.72)
+		line(Vector2(x+7,y+h-6),Vector2(x+w-7,y+h-6),tint,2.0 if over else 1.15)
+		line(Vector2(x+7,y+h-6),Vector2(x+17,y+h-6),GOLD if over else EDGE,2.2)
+		if over: jewel(Vector2(x+w-12,y+h-6),3.4,GOLD)
+	if title=="−":
+		line(mid-Vector2(7,0),mid+Vector2(7,0),color,2.7)
+	else: txt(title,mid.x,mid.y+px*.32,px,color,.5)
+	regions.append([bound.grow(2.),id])
+
+func vertical_fade(y,h,top,bottom):
+	draw_polygon(PackedVector2Array([Vector2(0,y),Vector2(W,y),Vector2(W,y+h),Vector2(0,y+h)]),PackedColorArray([top,top,bottom,bottom]))
+
+func fitting(p,extra=85.):
+	return p.is_finite() and p.x>-extra and p.y>-extra and p.x<W+extra and p.y<H+extra
+
+func sight(p,col):
+	for i in 4:
+		var a=Vector2.UP.rotated(i*PI*.5)
+		var b=a.orthogonal()
+		line(p+a*12+b*6,p+a*12-b*6,col,2.)
+		line(p+a*12+b*6,p+a*8+b*6,col,2.)
+
+func icon(id,p,c):
+	match id:
+		"home":
+			sight(p,c)
+			draw_circle(p,3.,c)
+			draw_arc(p,7.,0,TAU,23,Color(c,.71),1.25,true)
+		"cancel":
+			line(p-Vector2(8,8),p+Vector2(8,8),c,2.9)
+			line(p-Vector2(-8,8),p+Vector2(-8,8),c,2.9)
+		"all":
+			for i in 3:
+				var q=p+Vector2((i-1)*9,2 if i!=1 else -4)
+				poly([q+Vector2(0,-8),q+Vector2(4,5),q+Vector2(0,2),q+Vector2(-4,5)],c)
+		"box": sight(p,c)
+		"pause":
+			line(p+Vector2(-4,-8),p+Vector2(-4,8),c,3.)
+			line(p+Vector2(4,-8),p+Vector2(4,8),c,3.)
+		"help":
+			draw_arc(p+Vector2(0,-4),5.1,PI*.88,TAU+PI*.54,20,c,2.4,true)
+			line(p+Vector2(0,1),p+Vector2(0,4),c,2.4)
+			draw_circle(p+Vector2(0,9),1.8,c)
+		"speed":
+			arrow(p.x-5,p.y,6,c)
+			arrow(p.x+4,p.y,6,c)
+		_: jewel(p,5,c)
+
+func dial(id,p,r,label="",hot=false,accent=CYAN):
+	var hz=Rect2(p-Vector2.ONE*(r+9),Vector2.ONE*(r+9)*2.)
+	var over=hz.has_point(master.pointer) and not master.touch_input
+	var active=hot or over
+	var led=accent if active else Color(MUTE,.88)
+	var glass=Color("16415aef") if active else Color("071c32ed")
+	if master.button and master.target==id: glass=glass.darkened(.3)
+	draw_circle(p+Vector2(0,3),r+1.5,Color("020e20a6"))
+	draw_circle(p,r,glass)
+	draw_arc(p,r,0,TAU,48,Color(led,.58),1.55,true)
+	draw_arc(p,r-4,-PI*.93,-PI*.11,30,Color(led,.72),2.25,true)
+	draw_arc(p,r+4,PI*.82,PI*1.3,24,Color(led,.44),1.25,true)
+	for i in [-1,1]:
+		draw_circle(p+Vector2(i*(r-4),0),1.65,led)
+	icon(id,p,led)
+	if label!="": txt(label,p.x,p.y+r+18,16,led,.5)
+	regions.append([hz,id])
 
 func fade(x,y,w,h,left,right):
 	draw_polygon(PackedVector2Array([Vector2(x,y),Vector2(x+w,y),Vector2(x+w,y+h),Vector2(x,y+h)]),PackedColorArray([left,right,right,left]))
@@ -126,18 +192,27 @@ func menu():
 	arrow(left+296,y+318,11,GOLD)
 	btn("atlas","海图工坊",left+7,y+371,150,55,false,21)
 	btn("rules","沙盘规则",left+171,y+371,151,55,false,21)
-	btn("help","?",W-97,39,59,54,false,26)
-	btn("mute","静音" if m.muted else "音效",W-196,39,88,54,false,20)
+	dial("help",Vector2(W-66,65),24)
+	btn("mute","静音" if m.muted else "音效",W-193,38,94,57,false,20)
 	txt("海域   /   "+m.chart.name.left(16),left+11,H-47,19,MUTE)
-	txt("TF    0.9    /    ARCHIPELAGO",W-42,H-44,14,Color(PAPER,.81),1.)
+	txt("TF    0.10    /    ARCHIPELAGO",W-42,H-44,14,Color(PAPER,.81),1.)
 
 func ring(p,r,color,width=2,part=1.):
 	if part<=0.: return
 	var points=PackedVector2Array()
-	for i in 39:
-		var a=TAU*i*part/38
-		points.append(B.cam.unproject_position(p+Vector3(sin(a),.025,cos(a))*r))
-	draw_polyline(points,color,width,true)
+	for i in 41:
+		var a=TAU*i*part/40.
+		var world=p+Vector3(sin(a),.025,cos(a))*r
+		if not B.in_front(world):
+			if points.size()>1: draw_polyline(points,color,width,true)
+			points.clear()
+			continue
+		var q=B.cam.unproject_position(world)
+		if not q.is_finite() or q.length_squared()>1e8:
+			if points.size()>1: draw_polyline(points,color,width,true)
+			points.clear()
+		else: points.append(q)
+	if points.size()>1: draw_polyline(points,color,width,true)
 
 func bar(p,w,percent,col):
 	draw_rect(Rect2(p.x-w*.5-2,p.y-2,w+4,8),INK)
@@ -161,14 +236,18 @@ func in_world():
 			if f.progress[side]>0:
 				ring(q,size+.135+.101*side,PALETTE[side],4,float(f.progress[side])/maxi(1,g.cap_ticks(f)))
 		var h=1.27 if f.id<2 else (.99 if f.kind=="b" else .7)
-		var anchor=B.screen(f.p,h)-Vector2(0,19)
+		var island_top=B.pos(f.p,h)
+		if not B.in_front(island_top): continue
+		var anchor=B.cam.unproject_position(island_top)-Vector2(0,19)
+		if not fitting(anchor): continue
 		if f.pending and f.side==m.side and m.mode!="replay" and m.picked!=f.id:
 			var x=anchor.x-35
-			btn("fort:"+str(f.id),"建营",x,anchor.y-28,70,39,true,17)
+			btn("fort:"+str(f.id),"建营",x,anchor.y-28,70,43,true,16)
 		elif f.progress.max()>0:
 			var secs=ceili((g.cap_ticks(f)-f.progress.max())*.1)
-			plate(anchor.x-29,anchor.y-24,58,34,INK,t,6)
-			txt(str(secs)+"s",anchor.x,anchor.y,18,t,.5)
+			draw_circle(anchor+Vector2(0,-8),17,Color(INK,.91))
+			draw_arc(anchor+Vector2(0,-8),17,PI,TAU,28,t,1.6,true)
+			txt(str(secs),anchor.x,anchor.y-2,15,t,.5)
 		elif f.side>=0 and f.hp<f.max:
 			bar(anchor,77 if f.id<2 else 52,float(f.hp)/f.max,t)
 		elif f.side<0 and f.kind=="b":
@@ -177,40 +256,55 @@ func in_world():
 	for u in g.units.values():
 		var c=PALETTE[u.side]
 		var p=B.unit_pos(u)
+		if not B.in_front(p): continue
 		var loc=B.cam.unproject_position(p)
+		if not fitting(loc): continue
+		var scale=B.pixels_at(p)
 		if u.id in m.selected:
 			ring(p,.237,c,2.45)
 			if u.path.size()>0:
 				var a=loc
 				var cnt=0
 				for dest in u.path:
-					if cnt%2==0: line(a,B.screen(dest),Color(c,.53),1.66)
+					var p3=B.pos(dest,.015)
+					if not B.in_front(p3): break
+					var end=B.cam.unproject_position(p3)
+					if cnt%2==0: line(a,end,Color(c,.53),1.66)
 					cnt+=1
-					a=B.screen(dest)
-				jewel(a,4,c)
-		if u.hp<u.max: bar(loc-Vector2(0,clampf(ratio*.29,13,55)),clampf(ratio*.335,17,49),float(u.hp)/u.max,c)
+					a=end
+				if fitting(a): jewel(a,4,c)
+		if u.hp<u.max: bar(loc-Vector2(0,clampf(scale*.29,13,55)),clampf(scale*.335,17,49),float(u.hp)/u.max,c)
 		if u.p!=u.prev:
 			var dir=Vector3(u.face.x,0,u.face.y).normalized()
 			for i in [-1,1]:
-				var tip=B.cam.unproject_position(p-dir*.43+dir.cross(Vector3.UP)*.217*i)
-				line(B.cam.unproject_position(p-dir*.13+dir.cross(Vector3.UP)*.09*i),tip,Color(PAPER,.47),1.7)
-				var bubble=B.cam.unproject_position(p-dir*(.33+fmod(time*1.1,.34)))
-				draw_circle(bubble,2.3,Color(PAPER,.41))
+				var wake=p-dir*.43+dir.cross(Vector3.UP)*.217*i
+				if B.in_front(wake):
+					line(B.cam.unproject_position(p-dir*.13+dir.cross(Vector3.UP)*.09*i),B.cam.unproject_position(wake),Color(PAPER,.47),1.7)
+			var bubble=p-dir*(.33+fmod(time*1.1,.34))
+			if B.in_front(bubble): draw_circle(B.cam.unproject_position(bubble),2.3,Color(PAPER,.41))
 	for s in g.shots:
 		var f=clampf((g.tick+B.fractions-s.time)/float(s.hit-s.time),0,1)
-		var p=B.cam.unproject_position(B.pos(s.from).lerp(B.pos(s.to),f)+Vector3.UP*(.25+sin(f*PI)*.76))
-		draw_circle(p,11,Color(CYAN,.38))
-		draw_circle(p,5,PAPER)
+		var flight=B.pos(s.from).lerp(B.pos(s.to),f)+Vector3.UP*(.25+sin(f*PI)*.76)
+		if B.in_front(flight):
+			var p=B.cam.unproject_position(flight)
+			if fitting(p):
+				draw_circle(p,11,Color(CYAN,.38))
+				draw_circle(p,5,PAPER)
 		ring(B.pos(s.to),g.r.blast,Color(ORANGE,.6),1.8)
 	for fx in m.effects:
 		var e=fx.e
 		var v=fx.life
-		var pos=B.screen(e[1],.08)
+		var center=B.pos(e[1],.08)
+		if not B.in_front(center): continue
+		var pos=B.cam.unproject_position(center)
+		if not fitting(pos,220.): continue
 		var c=PALETTE[e[2]]
 		var fadeout=1-v
 		if e[0]=="beam":
 			var from=B.screen(e[1],1.051 if e[4]=="h" else (.473 if e[4] in ["a","m"] else .146))
+			if not B.in_front(B.pos(e[3],.134)): continue
 			var to=B.screen(e[3],.134)
+			if not fitting(to,250.): continue
 			line(from,to,Color(c,.51*fadeout),6.1)
 			line(from,to,Color(PAPER,fadeout),2.1)
 			draw_circle(from,8*fadeout,Color(PAPER,fadeout))
@@ -237,109 +331,181 @@ func in_world():
 		var region=Rect2(m.origin,m.pointer-m.origin).abs()
 		draw_rect(region,Color(CYAN,.135))
 		draw_rect(region,CYAN,false,2)
+func hull_gauge(x,y,w,fraction,c):
+	var q=Vector2(x,y)
+	line(q,q+Vector2(w,0),Color("567e90a5"),3.2)
+	line(q,q+Vector2(clampf(fraction,0,1)*w,0),c,3.2)
+	for i in 7:
+		var at=q+Vector2(w*i/6.,0)
+		line(at+Vector2(0,2),at+Vector2(0,6),Color(MUTE,.7 if i%3==0 else .3),1.)
+	jewel(q,3.5,c)
+	jewel(q+Vector2(w,0),3.5,c)
+
+func scope():
+	var m=master
+	var c=Vector2(105,196)
+	var r=70.
+	var span=88.
+	radar_box=Rect2(c-Vector2.ONE*span*.5,Vector2.ONE*span)
+	draw_circle(c+Vector2(0,4),r,Color("020e2099"))
+	draw_circle(c,r,Color("051f32ec"))
+	draw_arc(c,r,0,TAU,64,Color(MUTE,.64),1.4,true)
+	draw_arc(c,r-5,-PI*.92,-PI*.09,38,Color(GOLD,.58),2.,true)
+	for i in 24:
+		var d=Vector2.UP.rotated(i*TAU/24)
+		line(c+d*(r-3),c+d*(r-8 if i%6==0 else r-5),Color(MUTE,.56),1.)
+	var b=radar_box.position
+	for i in range(0,5):
+		var u=i*span/4.
+		line(b+Vector2(u,0),b+Vector2(u,span),Color(EDGE,.25))
+		line(b+Vector2(0,u),b+Vector2(span,u),Color(EDGE,.25))
+	for f in g.forts:
+		var q=b+Vector2(f.p)*(span/13000.)
+		jewel(q,4.5 if f.kind=="h" else 2.6,PALETTE[f.side if f.side>=0 else 2])
+	for u in g.units.values():
+		var q=b+Vector2(u.p)*(span/13000.)
+		draw_circle(q,1.8,PALETTE[u.side])
+	var landing=Vector2(B.focus.x,B.focus.z).clamp(Vector2.ZERO,Vector2.ONE*13.)
+	var q=b+landing*(span/13.)
+	sight(q,Color(PAPER,.94))
+	txt("航图",c.x,c.y+r+16,15,MUTE,.5)
+	regions.append([radar_box,"radar"])
+
+func view_gauge():
+	var p=Vector2(W-72,H*.53)
+	var low=-PI*.52
+	var high=PI*.33
+	var r=38.
+	var angle=lerpf(low,high,(B.TOP_PITCH-B.pitch)/(B.TOP_PITCH-B.MIN_PITCH))
+	draw_circle(p,r,Color("041c31be"))
+	draw_arc(p,r,low,high,37,Color(MUTE,.54),1.5,true)
+	draw_arc(p,r,low,angle,37,CYAN,2.1,true)
+	for i in 7:
+		var a=lerpf(low,high,i/6.)
+		var d=Vector2.RIGHT.rotated(a)
+		line(p+d*(r-6),p+d*(r+2),Color(MUTE,.68),1.15)
+	var d=Vector2.RIGHT.rotated(angle)
+	jewel(p+d*r,4.4,GOLD)
+	txt("%d°"%roundi(rad_to_deg(B.pitch)),p.x,p.y+7,19,PAPER,.5)
+	txt(String.num(B.zoom,1)+" m",p.x,p.y+22,12,MUTE,.5)
+
+func fleet_slot(x,y,i):
+	var m=master
+	var q=Vector2(x-41,y)
+	var hz=Rect2(x-79,y-33,158,65)
+	var price=int(g.r[Rules.KEYS[5+i]+"price"])
+	var can=g.funds[m.side]>=price and g.count(m.side)<g.r.limit
+	var over=hz.has_point(m.pointer) and not m.touch_input
+	var down=m.button!=0 and m.target=="buy:"+str(i)
+	var c=[CYAN,GOLD,Color("b9b4fa")][i] if can else MUTE.darkened(.47)
+	draw_circle(q,24,Color("112f4b") if (over or down) and can else Color("071a32"))
+	draw_arc(q,24,0,TAU,42,Color(c,.62),1.15,true)
+	draw_arc(q,27,-PI*.9,-PI*.07,27,Color(c,.9),2.2,true)
+	draw_arc(q,27,PI*.12,PI*.54,20,Color(c,.52),1.15,true)
+	if i==0:
+		poly([q+Vector2(-14,3),q+Vector2(15,3),q+Vector2(8,10),q+Vector2(-8,10)],c)
+		poly([q+Vector2(-8,-1),q+Vector2(4,-13),q+Vector2(4,-1)],PAPER if can else c)
+	elif i==1:
+		for j in [-6,4]: arrow(q.x+j,q.y,8,c)
+	else:
+		draw_circle(q,8,c)
+		draw_arc(q,14,-PI*.54,PI*.67,28,PAPER if can else c,1.7,true)
+		line(q-Vector2(0,15),q-Vector2(0,21),c)
+	txt(NAMES[i],x-6,y-4,23,PAPER if can else MUTE)
+	txt(str(price),x-6,y+19,17,c)
+	if not m.touch_input:
+		var key=Vector2(x+54,y-12)
+		draw_circle(key,9.,Color("14374e"))
+		txt(str(i+1),key.x,key.y+4,12,MUTE,.5)
+	if over or down:
+		line(Vector2(x-8,y+27),Vector2(x+59,y+27),c,1.8)
+		jewel(Vector2(x+59,y+27),3.8,c)
+	regions.append([hz,"buy:"+str(i)])
+
 func battle():
 	var m=master
 	in_world()
-	regions.append([Rect2(18,17,231,68),"block"])
-	regions.append([Rect2(W*.5-276,0,552,68),"block"])
-	# Top rail is the match clock and both home-port gauges.
-	plate(18,17,231,68)
-	coin(Vector2(46,52))
-	txt(str(g.funds[m.side]),69,57,25,GOLD)
-	var remain=ceili(g.r.period-fmod(g.tick*.1,g.r.period))
-	txt("+%ds"%remain,230,55,17,CYAN,1.)
 	var x=W*.5
-	plate(x-276,0,552,68,Color("071f39ed"),Color(EDGE,.74))
+	vertical_fade(0,105,Color("06162dec"),Color("06162d00"))
+	vertical_fade(H-154,154,Color("03152a00"),Color("03152ade"))
+	regions.append([Rect2(22,12,234,58),"block"])
+	regions.append([Rect2(x-269,3,538,64),"block"])
+	coin(Vector2(48,37))
+	txt(str(g.funds[m.side]),72,46,26,GOLD)
+	var remain=ceili(g.r.period-fmod(g.tick*.1,g.r.period))
+	txt("+%ds"%remain,229,43,16,CYAN,1.)
+	line(Vector2(33,59),Vector2(236,59),Color(EDGE,.61),1.05)
+	var clockp=Vector2(x,30)
+	draw_arc(clockp,30,PI*.08,PI*.91,32,Color(GOLD,.68),1.75,true)
+	draw_arc(clockp,30,-PI*.94,-PI*.08,29,Color(MUTE,.36),1.15,true)
+	txt("%02d:%02d"%[floori(g.tick/600.),floori(g.tick*.1)%60],x,37,20,PAPER,.5)
 	for i in 2:
 		var team=[m.side,1-m.side][i]
 		var f=g.forts[team]
-		var loc=x-165 if i==0 else x+165
-		txt(m.names[team].left(5),loc-85,29,19,PALETTE[team])
-		txt(str(maxi(0,f.hp)),loc+85,29,18,PAPER,1.)
-		bar(Vector2(loc,42),170,float(f.hp)/f.max,PALETTE[team])
-	txt("%02d:%02d"%[floori(g.tick/600.),floori(g.tick*.1)%60],x,41,22,PAPER,.5)
-	btn("help","?",W-157,17,56,54,false,24)
-	btn("pause","菜单",W-93,17,76,54,false,19)
-	btn("home","全景",W-92,H*.5-122,71,56,false,19)
-	btn("plus","+",W-92,H*.5-56,71,56,false,29)
-	btn("minus","−",W-92,H*.5+10,71,56,false,29)
-	btn("turn","旋转",W-92,H*.5+76,71,56,m.orbit,19)
-	var by=H-86
-	var mode=m.mode
-	if mode!="live":
-		btn("speed",str(m.speed)+"×",21,101,75,54,m.speed>1,20)
-	if mode=="replay":
-		plate(x-221,by,442,61)
-		txt("战局回放    /    "+g.chart.name.left(12),x,by+38,22,GOLD,.5)
+		var p=x-235 if i==0 else x+51
+		var c=PALETTE[team]
+		jewel(Vector2(p+4,24),5.5,c)
+		txt(m.names[team].left(6),p+16,30,18,c)
+		txt(str(maxi(0,f.hp)),p+184,30,17,PAPER,1.)
+		hull_gauge(p,42,184,float(f.hp)/f.max,c)
+	dial("help",Vector2(W-130,39),22)
+	dial("pause",Vector2(W-66,39),24)
+	if m.mode!="live":
+		dial("speed",Vector2(51,90),21,str(m.speed)+"×",m.speed>1,GOLD)
+	if m.picked<0 and (B.zoom<13. or B.pitch<1.2): scope()
+	view_gauge()
+	dial("home",Vector2(W-55,H-64),26,"全图",false,GOLD)
+	if m.mode=="replay":
+		txt("战局回放    /    "+g.chart.name.left(14),x,H-49,21,GOLD,.5)
 		return
-	var baseX=x-270
+	var y=H-63
+	var lip=PackedVector2Array([Vector2(x-271,H+4),Vector2(x-258,H-64),Vector2(x-213,H-106),Vector2(x+213,H-106),Vector2(x+258,H-64),Vector2(x+271,H+4)])
+	draw_colored_polygon(lip,Color("041a31e3"))
+	draw_polyline(lip,Color(EDGE,.87),1.45,true)
+	line(Vector2(x-206,H-102),Vector2(x+207,H-102),Color(GOLD,.35),1.2)
+	for k in [-1,1]:
+		line(Vector2(x+79*k,y-26),Vector2(x+79*k,y+24),Color(MUTE,.19),1.)
+		jewel(Vector2(x+79*k,y-26),2.1,Color(GOLD,.51))
 	for i in 3:
-		var px=baseX+i*181
-		var price=int(g.r[Rules.KEYS[5+i]+"price"])
-		var can=g.funds[m.side]>=price and g.count(m.side)<g.r.limit
-		plate(px,by,168,73,GLASS,Color(GOLD if can else EDGE,.86),13)
-		var q=Vector2(px+34,by+37)
-		var accent=[CYAN,GOLD,Color("a699ff")][i] if can else EDGE
-		draw_circle(q,24,Color(INK,.9))
-		draw_arc(q,24,0,TAU,32,accent,1.5,true)
-		if i==0:
-			poly([q+Vector2(-15,3),q+Vector2(15,3),q+Vector2(9,11),q+Vector2(-9,11)],accent)
-			poly([q+Vector2(-11,-1),q+Vector2(4,-15),q+Vector2(4,-1)],PAPER)
-		elif i==1:
-			for j in [-5,5]: arrow(q.x+5+j,q.y,12,accent)
-		else:
-			draw_circle(q,10,accent)
-			draw_arc(q,16,0,PI*1.45,21,PAPER,2,true)
-		txt(NAMES[i],px+72,by+31,22,PAPER if can else MUTE)
-		txt(str(price),px+73,by+58,18,GOLD if can else EDGE)
-		txt(str(i+1),px+154,by+25,14,EDGE,1.)
-		regions.append([Rect2(px,by,168,73),"buy:"+str(i)])
-	btn("all","全选   "+str(g.count(m.side)),21,by+7,133,60,false,20)
-	btn("box","框选",165,by+7,88,60,m.box_mode,20)
-	btn("cancel","取消",W-126,by+7,104,60,false,20)
+		fleet_slot(x+(i-1)*158,y,i)
+	dial("all",Vector2(53,y),26,"舰队 "+str(g.count(m.side)))
+	dial("box",Vector2(137,y),26,"框选",m.box_mode)
+	if m.selected.size()>0 or m.picked>=0 or m.box_mode:
+		dial("cancel",Vector2(W-136,y),25,"取消")
+	var hint="双指下滑放低视角   /   捏合缩放" if m.touch_input else "WASD 平移   ·   Q / E 抬降   ·   滚轮 缩放   ·   Tab 全选"
 	if m.selected.size()>0:
-		plate(22,by-63,220,51,GLASS,CYAN)
-		txt("已选  %d  艘"%m.selected.size(),38,by-30,20,CYAN)
-		txt("点选目的地",231,by-30,15,PAPER,1.)
-	elif g.tick<210 and m.picked<0:
-		var s="点舰种招募" if g.count(m.side)==0 else "选舰后点岛屿"
-		plate(22,by-55,222,42,Color(INK,.82),Color(EDGE,.42))
-		txt(s,133,by-27,18,PAPER,.5)
-	if (B.zoom<12 or absf(B.yaw)>.01) and m.picked<0:
-		var base=Vector2(22,179)
-		plate(base.x,base.y,146,146,Color(INK,.83),EDGE)
-		for f in g.forts:
-			var q=base+Vector2(8,8)+Vector2(f.p)*.01
-			jewel(q,6 if f.kind=="h" else 4,PALETTE[f.side if f.side>=0 else 2])
-		for u in g.units.values():
-			draw_circle(base+Vector2(8,8)+Vector2(u.p)*.01,2.2,PALETTE[u.side])
-		var center=base+Vector2(8,8)+Vector2(B.focus.x,B.focus.z)*10
-		draw_arc(center,13,0,TAU,24,PAPER,1.7,true)
-		line(center,center+Vector2.UP.rotated(-B.yaw)*22,PAPER,2.3)
-		regions.append([Rect2(base,Vector2(146,146)),"radar"])
+		hint=("已选 %d 艘    点海面或据点下令" if m.touch_input else "已选 %d 艘    右键或回车下令   ·   X 取消")%m.selected.size()
+	var hint_w=minf(620.,font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+50)
+	fade(x-hint_w*.5,H-147,hint_w*.5,31,Color(INK,0.),Color(INK,.86))
+	fade(x,H-147,hint_w*.5,31,Color(INK,.86),Color(INK,0.))
+	txt(hint,x,H-125,19,PAPER,.5)
 	if m.picked>=0:
 		var f=g.forts[m.picked]
-		var yy=H*.5-129
-		regions.append([Rect2(20,yy,246,277 if f.pending and f.side==m.side else 160),"block"])
-		plate(20,yy,246,277 if f.pending and f.side==m.side else 160)
-		txt("营地" if f.kind=="m" and f.side<0 else LABELS[f.kind],40,yy+40,26,GOLD)
-		btn("cancel","×",209,yy+8,46,44,false,23)
+		var yy=H*.48-121
+		var bh=253 if f.pending and f.side==m.side else 146
+		regions.append([Rect2(22,yy,252,bh),"block"])
+		plate(22,yy,252,bh,Color("081d32e9"),Color(EDGE,.71),19)
+		txt("营地" if f.kind=="m" and f.side<0 else LABELS[f.kind],40,yy+40,25,GOLD)
+		dial("cancel",Vector2(246,yy+24),17)
 		var owner="中立" if f.side<0 else ("我方" if f.side==m.side else "对手")
-		txt(owner+"    "+str(maxi(0,f.hp))+" / "+str(f.max),40,yy+78,18,PAPER)
+		txt(owner+"   "+str(maxi(0,f.hp))+" / "+str(f.max),40,yy+74,17,PAPER)
+		hull_gauge(42,yy+87,205,float(f.hp)/f.max,GOLD)
 		if f.pending and f.side==m.side:
-			for i in 3: btn("build:"+str(i),["突击   /   强攻","均衡   /   稳固","壁垒   /   封锁"][i],37,yy+92+i*59,211,52,i==1,19)
+			for i in 3: btn("build:"+str(i),["突击   /   强攻","均衡   /   稳固","壁垒   /   封锁"][i],36,yy+96+i*49,222,45,i==1,18)
 		elif f.side<0:
-			txt("驻守 %d 秒占领"%roundi(g.cap_ticks(f)*.1),40,yy+118,18,MUTE)
+			txt("驻守 %d 秒占领"%roundi(g.cap_ticks(f)*.1),40,yy+120,18,MUTE)
 		else:
-			txt("伤害 %d   射程 %.1fm"%[g.r[f.kind+"atk"],g.r[f.kind+"rng"]],40,yy+119,18,MUTE)
+			txt("伤害 %d   射程 %.1fm"%[g.r[f.kind+"atk"],g.r[f.kind+"rng"]],40,yy+120,17,MUTE)
 	if m.choice.size():
 		var q=m.choice.at
-		var cx=clampf(q.x-151,25,W-340)
-		var cy=clampf(q.y-102,82,H-190)
-		plate(cx-10,cy-9,331,80,INK,GOLD)
-		btn("choiceFort","据点" if m.selected.is_empty() else "前往",cx,cy,111,60,false,20)
-		btn("choiceUnit",NAMES[g.units[m.choice.unit].type],cx+120,cy,118,60,true,20)
-		btn("cancel","×",cx+247,cy,61,60)
+		var cx=clampf(q.x-146,24,W-316)
+		var cy=clampf(q.y-110,79,H-219)
+		plate(cx-8,cy-19,304,93,Color("06182cec"),Color(GOLD,.78),22)
+		regions.append([Rect2(cx-8,cy-19,304,93),"block"])
+		txt("选择目标",cx+14,cy+4,15,MUTE)
+		btn("choiceFort","查看据点" if m.selected.is_empty() else "前往据点",cx,cy+12,126,48,false,18)
+		btn("choiceUnit",NAMES[g.units[m.choice.unit].type],cx+133,cy+12,100,48,true,18)
+		dial("cancel",Vector2(cx+264,cy+34),17)
 
 func panel(title,w,h,back="back"):
 	rect(0,0,W,H,Color(INK,.55))
@@ -361,11 +527,11 @@ func sheets():
 			var entries=[
 				["胜负","摧毁敌方主港。起点在对角，先抢邻岛拿奖励。"],
 				["招募","巡卫均衡，飞鱼抢点，潮炮溅射会伤友军。按 1 / 2 / 3。"],
-				["调度","点舰再点目的地；右键可直接下令。双击同类、拖框编队。"],
+				["调度","点舰后选目的地。Tab 全选，右键或回车下令，X 取消。"],
 				["占岛","紧贴边缘驻守；双方分别计时，一方清空则该方归零。"],
 				["营地","占领后点建营选型。壁垒阻挡敌舰，友舰在附近自动修理。"],
-				["视角","拖海面平移，滚轮缩放，右键拖动旋转；空格复位。"],
-				["触屏","双指缩放、扭转、上下拖动调俯仰。点旋转可单指转动。"]]
+				["键鼠","WASD / 中拖平移，滚轮对准光标，Q / E 抬降。空格全图。"],
+				["触屏","单指平移，双指下滑压低、上滑俯视；捏合围绕指间缩放。"]]
 			for i in entries.size():
 				var y=my+154+i*61
 				jewel(Vector2(mx+51,y-8),6,GOLD)
@@ -520,7 +686,7 @@ func _draw():
 	B=master.board
 	g=B.game
 	time=B.clock
-	ratio=H/B.cam.size
+	ratio=H/B.vertical_span()
 	regions=[]
 	if master.page=="menu":
 		# Slow rotating lantern ray and sea-glass highlights over the harbour.
@@ -545,6 +711,15 @@ func _draw():
 		menu()
 	elif master.page=="battle": battle()
 	else: sheets()
+	for entry in master.fields:
+		if not entry.visible: continue
+		var bounds=entry.get_rect()
+		var p=bounds.position
+		var bottom=p+Vector2(0,bounds.size.y-3.)
+		var tone=GOLD if entry.has_focus() else Color(EDGE,.81)
+		fade(p.x,p.y,bounds.size.x,bounds.size.y,Color("1f4a62ba"),Color("102c42ac"))
+		line(bottom+Vector2(6,0),bottom+Vector2(bounds.size.x-6,0),tone,1.7)
+		jewel(bottom+Vector2(6,0),3.4,tone)
 	if master.tip_time>0:
 		var span=minf(W-74,maxf(262,font.get_string_size(master.tip,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+72))
 		plate((W-span)*.5,H*.168,span,53,INK,GOLD)
@@ -552,4 +727,3 @@ func _draw():
 	if W<H:
 		rect(0,0,W,H,Color(INK,.82))
 		txt("请横屏指挥舰队",W*.5,H*.5,50,PAPER,.5)
-

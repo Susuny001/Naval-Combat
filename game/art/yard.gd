@@ -241,10 +241,12 @@ func archipelago():
 			drum(p+offset,size*.324,h,Color("667a7c"),7,.662,a)
 			drum(p+offset+Vector3.UP*h,size*.226,.036,Color("8bba62"),7,.854,a)
 			if j%2: palm(p+offset+Vector3.UP*h,size*1.52)
+	return finish()
+
+func boundary_buoys():
 	for i in range(0,14):
 		for j in 4:
 			var p=[Vector3(i,0,0),Vector3(13,0,i),Vector3(i,0,13),Vector3(0,0,i)][j]
 			drum(p,.054,.071,DEEP,6,.8)
 			drum(p+Vector3.UP*.071,.044,.045,GOLD,6,.7)
 	return finish()
-
