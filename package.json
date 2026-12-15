@@ -1,0 +1,17 @@
+{
+  "name": "naval-combat",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test server/*.test.js"
+  },
+  "dependencies": {
+    "postgres": "3.4.8",
+    "ws": "^8.18.0"
+  }
+}

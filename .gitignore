@@ -1,0 +1,15 @@
+node_modules/
+server/data/
+.env*
+*.keystore
+*.jks
+game/.godot/
+game/.import/
+*.apk
+*.aab
+*.log
+.DS_Store
+web/*.map
+web/*.symbols
+web/*.mem
+web/index.wasm
