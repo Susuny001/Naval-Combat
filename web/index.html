@@ -27,25 +27,33 @@ canvas{display:block;outline:none}
 <text id="notice" x="140" y="160" font-family="sans-serif" fill="#f6c977" text-anchor="middle" font-size="14"></text>
 </svg>
 </div>
-<script src="index.js"></script>
-<script>
-'use strict';
+<script src="index.js?v=bc1188234f1e22b11ff0c970" id="tidefront-engine"></script>
+<script type="module">
 const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":9339320,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const engine = new Engine(config);
+const release = new URL(document.getElementById('tidefront-engine').src).searchParams.get('v');
 const boot = document.getElementById('voyage');
 const notice = document.getElementById('notice');
-const progress = document.getElementById('wake');
-const canvas = document.getElementById('canvas');
-canvas.addEventListener('contextmenu', event => event.preventDefault());
-if (Engine.getMissingFeatures({threads:false}).length) {
-  notice.textContent='请使用支持 WebGL 2 的浏览器';
-} else {
-  engine.startGame({canvas,onProgress(done,total) {
-    if (total > 0) progress.setAttribute('stroke-dashoffset',Math.max(0,210-210*done/total));
-  }}).then(()=>boot.remove()).catch(err=>{
-    console.error(err);
-    notice.textContent='加载中断，请刷新重试';
-  });
+try {
+  if (release) {
+    const {bootTidefront} = await import('./boot.mjs?v=bc1188234f1e22b11ff0c970');
+    await bootTidefront(config, release);
+  } else {
+    const progress = document.getElementById('wake');
+    const canvas = document.getElementById('canvas');
+    if (Engine.getMissingFeatures({threads:false}).length) {
+      notice.textContent='请使用支持 WebGL 2 的浏览器';
+    } else {
+      canvas.addEventListener('contextmenu', event => event.preventDefault());
+      await new Engine(config).startGame({canvas,onProgress(done,total) {
+        if (total > 0) progress.setAttribute('stroke-dashoffset',Math.max(0,210-210*done/total));
+      }});
+      boot.remove();
+    }
+  }
+} catch (error) {
+  console.error(error);
+  notice.textContent = '游戏加载中断，请刷新重试';
+  boot.dataset.state = 'failed';
 }
 </script>
 </body>

@@ -1,6 +1,6 @@
 # Naval Combat 服务端
 
-部署环境：Node.js 20、单实例。构建命令 `npm ci`；启动命令 `npm start`。Godot Web 导出须放在 `web/`，入口为 `web/index.html`（不要只拷 HTML）。服务会在 `0.0.0.0:${PORT:-3000}` 同时提供静态文件与 `/play` WebSocket；健康检查 `GET /health`。HTTPS 由部署平台终止，浏览器从 HTTPS 页面使用同站 WSS。代理若改写 Host，请设置 `PUBLIC_ORIGIN` 为浏览器实际页面源（含协议、不带结尾斜线）。静态响应提供 WASM / PCK MIME，客户端接受时可 gzip。导出应使用非线程模式。
+部署环境：Node.js 20、单实例。构建命令 `npm ci`；启动命令 `npm start`。Godot Web 导出须放在 `web/`，入口为 `web/index.html`（不要只拷 HTML）。服务会在 `0.0.0.0:${PORT:-3000}` 同时提供静态文件与 `/play` WebSocket；健康检查 `GET /health`。HTTPS 由部署平台终止，浏览器从 HTTPS 页面使用同站 WSS。代理若改写 Host，请设置 `PUBLIC_ORIGIN` 为浏览器实际页面源（含协议、不带结尾斜线）。静态响应保留完整 WASM / PCK 的旧路径；当前启动器用 `web/assets/` 下按版本划分的小块。WASM 小块优先直接回传 Brotli，未声明 Brotli 的客户端获得原始字节；PCK 小块带确定的长度。启动器按大小和 SHA-256 校验并拼装，成功后运行 Godot。代理必须转发全部 `web/` 文件，并保留压缩响应的 `Content-Encoding`。导出应使用非线程模式，重新导出后运行 `node tools/pack-web.mjs`。
 
 账号、公开地图和最近 50 场已结算回放跨重启保存；临时房间及进行中对局不跨重启。新存储首个真实账号 ID 为 1，不创建默认账号。部署时选择以下一种持久方式：
 

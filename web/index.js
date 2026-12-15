@@ -890,6 +890,14 @@ const Engine = (function () {
 	}
 
 	// Closure compiler exported static methods.
+	// BEGIN TIDEFRONT MEMORY LOADER
+	// Feed verified bytes into the stock WebAssembly initialization path.
+	SafeEngine['loadFromBuffer'] = function (basePath, bytes) {
+		if (loadPromise != null || !(bytes instanceof ArrayBuffer)) throw new Error('Invalid buffered engine load');
+		loadPath = basePath;
+		loadPromise = Promise.resolve(new Response(bytes, {headers: {'Content-Type': 'application/wasm'}}));
+	};
+	// END TIDEFRONT MEMORY LOADER
 	SafeEngine['load'] = Engine.load;
 	SafeEngine['unload'] = Engine.unload;
 

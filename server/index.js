@@ -41,16 +41,18 @@ const server = createServer(async (req, res) => {
     if (!path.startsWith(web + sep)) { res.writeHead(404).end(); return; }
     // The checked-in Godot runtime is losslessly precompressed; clients
     // that do not advertise Brotli get the original WebAssembly bytes.
-    const prepacked = pathname === '/index.wasm' && await stat(path+'.br').then(s=>s.isFile(),()=>false);
+    const part = /^\/assets\/[a-f0-9]{24}\/(?:wasm|pck)-\d{3}\.bin$/.test(pathname);
+    const wasmPart = part && pathname.includes('/wasm-');
+    const prepacked = (pathname === '/index.wasm' || wasmPart) && await stat(path+'.br').then(s=>s.isFile(),()=>false);
     const [base, target] = await Promise.all([realpath(web), realpath(prepacked ? path+'.br' : path)]);
     if (!target.startsWith(base + sep)) { res.writeHead(404).end(); return; }
     const st = await stat(target);
     if (!st.isFile()) { res.writeHead(404).end(); return; }
     const ext = extname(path);
     res.setHeader('Content-Type', mime[ext] || 'application/octet-stream');
-    res.setHeader('Cache-Control','no-cache');
+    res.setHeader('Cache-Control',part ? 'public, max-age=31536000, immutable' : 'no-cache');
     const compressible = /^(?:\.html|\.m?js|\.wasm|\.pck|\.css|\.json|\.svg)$/.test(ext);
-    if (compressible) res.setHeader('Vary', 'Accept-Encoding');
+    if (compressible || prepacked) res.setHeader('Vary', 'Accept-Encoding');
     const accepted = String(req.headers['accept-encoding'] || '').split(',').map(v=>v.trim().split(/\s*;\s*/));
     if (prepacked) {
       const br = accepted.find(v=>v[0] === 'br');

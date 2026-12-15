@@ -8,7 +8,7 @@
 - 只开一个常驻实例，平台注入 `PORT`，服务监听 `0.0.0.0`。绑定 `https://hzgame.traesite.cn`，把根路径、`/play` 的 WebSocket Upgrade 和 `/health` 都交给同一进程。代理若改变 Host，设置 `PUBLIC_ORIGIN=https://hzgame.traesite.cn`。
 - **在开放注册前选定持久存储**。推荐把游戏专用 PostgreSQL 连接地址写入 Trae 密钥 `NAVAL_DATABASE_URL`。只用这个变量，不读取通用 `DATABASE_URL`。也可不设连接地址而把 `DATA_DIR` 指向持久盘。缺省写入 `server/data`，临时磁盘重建会丢失。数据库保存账号、共享海图及最近 50 场结算回放，不参与每帧同步。详见 [服务说明](SERVER.md)。
 - 健康检查应返回 `{"ok":true}`。空存储不会创建测试账号，首个注册者 ID 为 1。安卓包固定连接 `wss://hzgame.traesite.cn/play`，域名与证书必须先就绪。桌面、手机浏览器都使用当前站点的同源通道。
-- `web/` 已带引擎导出产物。为缩短下载，引擎以无损 `index.wasm.br` 保存。Node 在 `/index.wasm` 返回正确的 `application/wasm`；不接受 Brotli 的客户端自动获得解压后的字节。不支持双击 HTML 文件启动。
+- `web/` 已带完整引擎导出。浏览器从 `assets/` 并行读取小块，校验每块和完整文件后交给原生 Godot；丢失或中断只重试对应的小块，不重新下载整副海域。不要漏掉 `web/assets/`、`assets-manifest.json` 和 `boot.mjs`。Node 保留旧 `/index.wasm`、`/index.pck` 路径，不支持双击 HTML 文件启动。
 
 ## 操作
 

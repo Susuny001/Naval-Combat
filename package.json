@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test server/*.test.js"
+    "test": "node --test server/*.test.js tests/web-assets.test.mjs"
   },
   "dependencies": {
     "postgres": "3.4.8",
